@@ -42,25 +42,83 @@ const WEEKDAYS = [
   '星期六',
 ];
 
-/**
- * 请求 JSON 接口，并校验业务状态码。
- * 和风天气成功返回 { code: '200' }，天行数据成功返回 { code: 200 }。
- */
-async function fetchJson(url, name) {
-  const res = await fetch(url);
+// 单个请求的超时时间。GitHub 的 runner 偶尔会遇到连接卡死的情况：
+// 请求发出去以后一直不返回，直到十几分钟后才被 ECONNRESET 打断。
+// 那一次运行就整个废掉了（某位收件人当天收不到邮件）。所以这里强制加超时。
+const FETCH_TIMEOUT_MS = 15000;
+// 网络类错误的重试次数（不含首次）。两次重试最多多花 15+15+1.5 秒。
+const FETCH_RETRY = 2;
+
+/** 单次请求：带超时，并把「业务错误」和「网络错误」区分开 */
+async function fetchJsonOnce(url, name) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  let res;
+  try {
+    res = await fetch(url, { signal: controller.signal });
+  } catch (e) {
+    // 超时或被对端重置，都属于网络问题，可以重试
+    const reason =
+      e.name === 'AbortError'
+        ? `超过 ${FETCH_TIMEOUT_MS / 1000} 秒没有响应`
+        : e.message;
+    throw new Error(`${name} 请求失败：${reason}`);
+  } finally {
+    clearTimeout(timer);
+  }
+
   let data;
   try {
-    data = await res.json();
+    // 读 body 也可能卡住，所以还要一个超时
+    const bodyTimer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    try {
+      data = await res.json();
+    } finally {
+      clearTimeout(bodyTimer);
+    }
   } catch (e) {
+    // 读取阶段失败（包括超时）也当作网络问题，交给上层重试
     throw new Error(`${name} 返回的不是合法 JSON（HTTP ${res.status}）`);
   }
 
   if (!res.ok || String(data.code) !== '200') {
-    throw new Error(
+    const err = new Error(
       `${name} 接口异常（HTTP ${res.status}）：${JSON.stringify(data)}`
     );
+    // 接口明确返回了错误码（比如 key 失效、参数不对），重试没有意义
+    err.business = true;
+    throw err;
   }
   return data;
+}
+
+/**
+ * 请求 JSON 接口，并校验业务状态码。
+ * 和风天气成功返回 { code: '200' }，天行数据成功返回 { code: 200 }。
+ *
+ * 支持超时与有限次重试：runner 上和风接口偶发 read ECONNRESET，
+ * 不重试的话那一次运行就白跑了。
+ */
+async function fetchJson(url, name) {
+  let lastErr;
+  for (let attempt = 0; attempt <= FETCH_RETRY; attempt += 1) {
+    try {
+      return await fetchJsonOnce(url, name);
+    } catch (e) {
+      lastErr = e;
+      if (e.business) throw e; // 业务错误不重试
+      if (attempt < FETCH_RETRY) {
+        const waitMs = 500 * 2 ** attempt;
+        console.error(
+          `[每日提醒] ${name} 第 ${attempt + 1} 次请求失败（${
+            e.message
+          }），${waitMs} 毫秒后重试`
+        );
+        await new Promise((r) => setTimeout(r, waitMs));
+      }
+    }
+  }
+  throw lastErr;
 }
 
 /** 按 LocationID 反查城市名（失败返回空字符串，不影响主流程） */
