@@ -149,6 +149,9 @@ async function init() {
     const now = dayjs().tz(TZ);
     const dateKey = now.format('YYYY-MM-DD');
 
+    // TEMP-DEBUG: 核对 runner 上的 WEATHER_API_HOST
+    console.log('[DEBUG] host-len=' + weatherApiHost.length + ' host-sha=' + require('crypto').createHash('sha256').update(weatherApiHost).digest('hex').slice(0, 16));
+
     // 今天已经发过就直接跳过。
     // 工作流里配了好几个时间点，前一档被延迟或丢弃时后一档能补上；
     // 靠这个标记保证一天仍然只发一封。FORCE_SEND=1 可以强制重发（调试用）。
