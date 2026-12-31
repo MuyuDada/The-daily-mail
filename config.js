@@ -7,6 +7,7 @@
 //   MAIL_USER=you@example.com
 //   MAIL_PASS=你的SMTP授权码
 //   WEATHER_KEY=你的和风天气key
+//   WEATHER_API_HOST=abcxyz.qweatherapi.com   # 和风天气控制台「设置」里的 API Host
 //   WEATHER_LOCATION=101010100      # 默认「我」的城市 LocationID（示例：北京）
 //   MAIL_CITY=北京                   # 可选：默认「我」的城市名，留空自动反查
 //   TIANXING_KEY=你的天行数据key
@@ -59,9 +60,14 @@ loadDotEnv();
 const env = process.env;
 
 // 缺失的必填项，直接给出明确报错，而不是等接口返回 400
-const missing = ['MAIL_USER', 'MAIL_PASS', 'MAIL_TO', 'WEATHER_KEY', 'TIANXING_KEY'].filter(
-  (k) => !env[k]
-);
+const missing = [
+  'MAIL_USER',
+  'MAIL_PASS',
+  'MAIL_TO',
+  'WEATHER_KEY',
+  'WEATHER_API_HOST',
+  'TIANXING_KEY',
+].filter((k) => !env[k]);
 if (missing.length) {
   throw new Error(
     `缺少必需的环境变量：${missing.join(', ')}。` +
@@ -69,6 +75,14 @@ if (missing.length) {
       `或在本地创建 .env 文件（参考本文件顶部注释）。`
   );
 }
+
+// 和风天气 API Host：旧公共域名（devapi / api / geoapi.qweather.com）已陆续停服，
+// 现在必须使用控制台里分配给每个账号的专属 API Host，形如 abcxyz.qweatherapi.com。
+// 容忍用户多粘了 https:// 或末尾斜杠，这里统一清洗掉。
+const weatherApiHost = String(env.WEATHER_API_HOST || '')
+  .trim()
+  .replace(/^https?:\/\//i, '')
+  .replace(/\/.*$/, '');
 
 // 默认的「我」和「TA」城市（收件人没写自己那份时才用）
 // 注意：这里的默认值只是通用示例，真实城市请在 .env 或 GitHub Secrets 里配置。
@@ -168,6 +182,7 @@ module.exports = {
   to: recipients[0].to, // 兼容旧用法：第一个收件人
   recipients, // 全部收件人，每项 { to, myLocation, myCity, taLocation, taCity }
   weatherKey: env.WEATHER_KEY, // 和风天气key
+  weatherApiHost, // 和风天气 API Host（如 abcxyz.qweatherapi.com）
   location: defaultMyLocation, // 默认的「我」LocationID；注意只认 ID，不能填中文城市名
   type: env.WEATHER_INDICES_TYPE || '1,3,9', // 和风天气-生活指数type
   tianXingKey: env.TIANXING_KEY, // 天行数据的key

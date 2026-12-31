@@ -22,8 +22,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
@@ -44,6 +44,8 @@ jobs:
           MAIL_PASS: ${{ secrets.MAIL_PASS }}
           MAIL_TO: ${{ secrets.MAIL_TO }}
           WEATHER_KEY: ${{ secrets.WEATHER_KEY }}
+          # 和风天气控制台「设置」里的 API Host（形如 abcxyz.qweatherapi.com）
+          WEATHER_API_HOST: ${{ secrets.WEATHER_API_HOST }}
           TIANXING_KEY: ${{ secrets.TIANXING_KEY }}
           # 以下是可选配置，不配也有默认值
           WEATHER_LOCATION: ${{ secrets.WEATHER_LOCATION }}

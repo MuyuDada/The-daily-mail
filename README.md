@@ -13,6 +13,7 @@ MAIL_USER=you@example.com            # 发送者邮箱
 MAIL_PASS=你的SMTP授权码             # QQ邮箱 → 设置 → 账户 → 开启SMTP后生成的授权码
 MAIL_TO=you@example.com|北京|101010100;ta@example.com|上海|101020100
 WEATHER_KEY=你的和风天气key
+WEATHER_API_HOST=abcxyz.qweatherapi.com  # 和风天气控制台「设置」里的 API Host
 WEATHER_LOCATION=101010100          # 默认「我」的城市 LocationID，只能填数字ID，不能填中文城市名
 MAIL_CITY=北京                       # 可选：默认「我」的城市显示名，留空自动反查
 TIANXING_KEY=你的天行数据key
@@ -59,9 +60,12 @@ MAIL_TO=you@example.com|北京|101010100;ta@example.com|上海|101020100
 | `MAIL_THEME` | 每天轮换 | 固定卡片配色，可选下面 12 个主题名；留空则按天数每天换一种 |
 | `MAIL_LAYOUT` | 每天轮换 | 固定版式，可选 `card` / `letter` / `poster` / `ticket` / `diary` / `minimal` / `magazine` / `edict` / `memorial`，也认中文名（「圣旨」「奏章」等）；留空则按天数每天换一种 |
 
-> **怎么查 LocationID**：访问
-> `https://geoapi.qweather.com/v2/city/lookup?key=你的key&location=城市名`
+> **怎么查 LocationID**：用你的 API Host 访问
+> `https://你的APIHost/geo/v2/city/lookup?location=城市名`（请求头带 `X-QW-Api-Key: 你的key`）
 > 返回里的 `id` 字段就是。填中文城市名会直接报 HTTP 400。
+>
+> 和风天气旧公共域名（`devapi.qweather.com` / `api.qweather.com` / `geoapi.qweather.com`）已陆续停服，
+> 现在必须配置 `WEATHER_API_HOST`（在 [控制台](https://console.qweather.com/setting) 查看），否则无法获取天气。
 
 ## 版式（每天换一种）
 
@@ -170,7 +174,7 @@ npm run server
 
 1. 把代码推送到仓库。
 2. 打开仓库 **Settings → Secrets and variables → Actions**，逐个添加：
-   `MAIL_USER`、`MAIL_PASS`、`MAIL_TO`、`WEATHER_KEY`、`TIANXING_KEY`，
+   `MAIL_USER`、`MAIL_PASS`、`MAIL_TO`、`WEATHER_KEY`、`WEATHER_API_HOST`、`TIANXING_KEY`，
    可选再加 `WEATHER_LOCATION`、`MAIL_CITY`、`START_DAY`、`WEATHER_LOCATION_TA`、`MAIL_CITY_TA`、`MAIL_THEME` 等。
    `MAIL_TO` 写多个人时，把上面那串 `邮箱|我的城市名|我的LocationID;邮箱|我的城市名|我的LocationID` 整段填进 Secret 的值里（两个人时会自动互为 TA）。
 3. 到 **Actions** 页面选 `daily-mail` → **Run workflow** 手动跑一次验证。

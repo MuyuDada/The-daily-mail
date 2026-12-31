@@ -21,6 +21,7 @@ const {
   user,
   recipients,
   weatherKey,
+  weatherApiHost,
   type,
   tianXingKey,
   startDay,
@@ -50,12 +51,12 @@ const FETCH_TIMEOUT_MS = 15000;
 const FETCH_RETRY = 2;
 
 /** 单次请求：带超时，并把「业务错误」和「网络错误」区分开 */
-async function fetchJsonOnce(url, name) {
+async function fetchJsonOnce(url, name, headers) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   let res;
   try {
-    res = await fetch(url, { signal: controller.signal });
+    res = await fetch(url, { signal: controller.signal, headers });
   } catch (e) {
     // 超时或被对端重置，都属于网络问题，可以重试
     const reason =
@@ -99,11 +100,11 @@ async function fetchJsonOnce(url, name) {
  * 支持超时与有限次重试：runner 上和风接口偶发 read ECONNRESET，
  * 不重试的话那一次运行就白跑了。
  */
-async function fetchJson(url, name) {
+async function fetchJson(url, name, headers) {
   let lastErr;
   for (let attempt = 0; attempt <= FETCH_RETRY; attempt += 1) {
     try {
-      return await fetchJsonOnce(url, name);
+      return await fetchJsonOnce(url, name, headers);
     } catch (e) {
       lastErr = e;
       if (e.business) throw e; // 业务错误不重试
@@ -121,12 +122,18 @@ async function fetchJson(url, name) {
   throw lastErr;
 }
 
+// 和风天气自 2026 年起停用了 devapi / api / geoapi 公共域名，
+// 所有请求都要走账号专属的 API Host，并通过请求头携带 API KEY。
+const QWEATHER_BASE = `https://${weatherApiHost}`;
+const QWEATHER_HEADERS = { 'X-QW-Api-Key': weatherKey };
+
 /** 按 LocationID 反查城市名（失败返回空字符串，不影响主流程） */
 async function lookupCity(locationId) {
   try {
     const geoData = await fetchJson(
-      `https://geoapi.qweather.com/v2/city/lookup?key=${weatherKey}&location=${locationId}`,
-      '和风天气-城市查询'
+      `${QWEATHER_BASE}/geo/v2/city/lookup?location=${encodeURIComponent(locationId)}`,
+      '和风天气-城市查询',
+      QWEATHER_HEADERS
     );
     const first = (geoData.location || [])[0] || {};
     return first.name || '';
@@ -163,8 +170,9 @@ async function init() {
     async function getWeather(id) {
       if (weatherCache.has(id)) return weatherCache.get(id);
       const data = await fetchJson(
-        `https://devapi.qweather.com/v7/weather/3d?key=${weatherKey}&location=${id}`,
-        '和风天气-天气预报'
+        `${QWEATHER_BASE}/v7/weather/3d?location=${encodeURIComponent(id)}`,
+        '和风天气-天气预报',
+        QWEATHER_HEADERS
       );
       weatherCache.set(id, data);
       return data;
@@ -174,8 +182,9 @@ async function init() {
     async function getLife(id) {
       if (lifeCache.has(id)) return lifeCache.get(id);
       const data = await fetchJson(
-        `https://devapi.qweather.com/v7/indices/1d?key=${weatherKey}&location=${id}&type=${type}`,
-        '和风天气-生活指数'
+        `${QWEATHER_BASE}/v7/indices/1d?location=${encodeURIComponent(id)}&type=${encodeURIComponent(type)}`,
+        '和风天气-生活指数',
+        QWEATHER_HEADERS
       );
       lifeCache.set(id, data);
       return data;
